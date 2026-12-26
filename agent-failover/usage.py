@@ -161,5 +161,5 @@ def refresh_due(now=None):
 
 
 def describe(name, w):
-    reset = time.strftime("%a %H:%M", time.localtime(w["resets_at"])) if w.get("resets_at") else "unknown"
+    reset = time.strftime("%a %d %b %H:%M", time.localtime(w["resets_at"])) if w.get("resets_at") else "unknown"
     return f"{w['used']:.0f}% of the {'5-hour' if name == 'session' else 'weekly'} limit used, resets {reset}"
