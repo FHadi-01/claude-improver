@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "order": ["codex"],
+  "treat_as_full_at_percent": 98
+}
