@@ -1,0 +1,19 @@
+
+task           n  tokens base    graph   diff  cost base   graph   diff       sec         out
+callers        5        68434   120497    76%     0.0340  0.0549    62%   12/ 19  1347/1837
+impact         5       129551   123041    -5%     0.0734  0.0708    -4%   14/ 17  1734/1500
+flow           5       207080   233638    13%     0.1682  0.1409   -16%   20/ 27  2908/2704
+pin            5       107813    78122   -28%     0.0497  0.0346   -30%    7/  7   791/ 424
+rename         4       104345    82712   -21%     0.0620  0.0578    -7%   11/ 21   976/ 745
+chesscallers   3        84261    61072   -28%     0.0640  0.0502   -22%    9/  9   932/ 755
+chessflow      3       139958   165715    18%     0.1161  0.1335    15%   16/ 16  1799/1537
+BIG   tot   diff=+3.4%  95% range -8% to +17%
+BIG   cost  diff=-7.3%  95% range -16% to +3%
+BIG   sec   diff=+42.0%  95% range +32% to +53%
+SMALL tot   diff=+1.1%  95% range -15% to +22%
+SMALL cost  diff=+2.0%  95% range -13% to +23%
+SMALL sec   diff=+3.7%  95% range -7% to +15%
+ALL   tot   diff=+2.8%  95% range -6% to +13%
+ALL   cost  diff=-4.3%  95% range -12% to +5%
+ALL   sec   diff=+31.4%  95% range +23% to +40%
+runs 60 total cost equiv $ 4.7
