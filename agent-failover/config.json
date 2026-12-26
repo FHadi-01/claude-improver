@@ -1,5 +1,6 @@
 {
   "enabled": true,
   "order": ["codex"],
-  "treat_as_full_at_percent": 98
+  "prepare_at": { "session": 85, "weekly": 95 },
+  "switch_at": { "session": 94, "weekly": 98 }
 }
