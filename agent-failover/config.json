@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "order": ["codex"],
+  "order": ["claude", "codex"],
   "prepare_at": { "session": 85, "weekly": 95 },
   "switch_at": { "session": 94, "weekly": 98 }
 }

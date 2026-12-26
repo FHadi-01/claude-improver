@@ -7,6 +7,8 @@ import json, os, re, subprocess, time
 from datetime import datetime
 from pathlib import Path
 
+from codex import newest_usage
+
 STATE = Path(os.environ.get("FAILOVER_STATE") or Path(os.environ.get("LOCALAPPDATA", Path.home())) / "agent-failover")
 CACHE = STATE / "usage.json"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -91,46 +93,30 @@ def from_orca(agent):
     return at, windows
 
 
-def from_codex_logs():
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
-    days = sorted(home.glob("*/*/*"), reverse=True)[:3]
-    logs = sorted((f for d in days for f in d.glob("*.jsonl")), key=lambda f: f.stat().st_mtime, reverse=True)[:3]
-    best = (0, {})
-    for log in logs:
-        with log.open("rb") as f:  # the newest numbers are at the end
-            f.seek(max(0, log.stat().st_size - 400_000))
-            lines = [x for x in f.read().decode("utf-8", "replace").splitlines() if '"rate_limits"' in x]
-        for line in reversed(lines):
-            try:
-                e = json.loads(line)
-                limits = e["payload"]["rate_limits"]
-                at = datetime.fromisoformat(e["timestamp"].replace("Z", "+00:00")).timestamp()
-            except (ValueError, KeyError, TypeError):
-                continue
-            windows = {name: {"used": limits[k]["used_percent"], "resets_at": limits[k].get("resets_at")}
-                       for name, k in (("session", "primary"), ("weekly", "secondary")) if limits.get(k)}
-            if windows and at > best[0]:
-                best = (at, windows)
-            break
-    return best
+def readings(agent):
+    """(time, windows, [(time, 5-hour percentage), ...]) as last measured"""
+    if agent == "claude":
+        cache = load(CACHE, {})
+        own = (cache.get("at", 0), cache.get("windows", {}), cache.get("history", []))
+    else:
+        own = newest_usage() if agent == "codex" else (0, {}, [])
+    at, windows = from_orca(agent)
+    return own if own[0] >= at else (at, windows, own[2])
+
+
+def reset_done(windows, now):
+    return {k: {**w, "used": 0 if (w.get("resets_at") or 9e12) <= now else w["used"]} for k, w in windows.items()}
 
 
 def usage(agent, now=None):
     """Newest known numbers as {'session': {'used', 'resets_at'}, 'weekly': ...}. A window that has reset counts as 0."""
-    now = now or time.time()
-    if agent == "claude":
-        cache = load(CACHE, {})
-        found = [(cache.get("at", 0), cache.get("windows", {})), from_orca(agent)]
-    else:
-        found = [from_codex_logs() if agent == "codex" else (0, {}), from_orca(agent)]
-    at, windows = max(found, key=lambda x: x[0])
-    return at, {k: {**w, "used": 0 if (w.get("resets_at") or 9e12) <= now else w["used"]} for k, w in windows.items()}
+    at, windows, _ = readings(agent)
+    return at, reset_done(windows, now or time.time())
 
 
-def minutes_until_full(used, now=None):
+def minutes_until_full(used, history, now):
     """From the pace of the last half hour, and never slower than 0.3% a minute."""
-    now = now or time.time()
-    points = [h for h in load(CACHE, {}).get("history", []) if now - h[0] < 1800]
+    points = [h for h in history if now - h[0] < 1800]
     pace = 0.0
     if len(points) > 1 and points[-1][0] - points[0][0] > 60:
         pace = (points[-1][1] - points[0][1]) / ((points[-1][0] - points[0][0]) / 60)
@@ -141,10 +127,11 @@ def level(agent, config, now=None):
     """(None | 'prepare' | 'switch', window name, window)"""
     now = now or time.time()
     result = (None, None, None)
-    for name, w in usage(agent, now)[1].items():
+    _, windows, history = readings(agent)
+    for name, w in reset_done(windows, now).items():
         if w["used"] >= config["switch_at"][name]:
             left = ((w.get("resets_at") or 9e12) - now) / 60
-            if agent == "claude" and name == "session" and w["used"] < 99 and left < minutes_until_full(w["used"], now):
+            if name == "session" and w["used"] < 99 and left < minutes_until_full(w["used"], history, now):
                 continue  # it resets before it runs out, so switching would only cost time
             return "switch", name, w
         if w["used"] >= config["prepare_at"][name]:
