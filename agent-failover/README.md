@@ -9,11 +9,11 @@ Keeps a task going when an agent runs low on usage. In Orca, Claude and Codex ha
 | Cut off without warning | The other agent starts at once, with a brief made from the chat |
 | The agent that took over runs low too | The task goes back to the chat it came from, once that one has usage again |
 
-It does not switch when the limit resets before it would run out, when the other agent has no room, when an agent that took over is already working in that folder, when only the final answer is left, or when you stop the agent yourself. If nobody has room, whoever resets first continues (for its own chats Orca does this, a setting that is on by default).
+It does not switch when the limit resets before it would run out, when the other agent has no room or no paid plan any more, when an agent that took over is already working in that folder, when only the final answer is left, or when you stop the agent yourself. If nobody has room, whoever resets first continues (for its own chats Orca does this, a setting that is on by default).
 
 ## How it knows what is left
 - Claude: `claude -p "/usage"`, which costs no tokens. Asked in the background every 5 minutes, every 2 minutes above 60% and every 45 seconds above 80%.
-- Codex: the numbers it saves in its chat log after every reply.
+- Codex: the numbers it saves in its chat log after every reply. The same log tells when its paid plan has ended. Claude then keeps its tasks and goes on after the reset.
 - See it yourself: `python failover.py left`
 
 ## Parts

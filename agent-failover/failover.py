@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 from brief import name_of, note_path, note_says_continue, write_brief
-from codex import Log, last_entry, log_files
+from codex import Log, last_entry, log_files, plan_ended
 from usage import NO_WINDOW, STATE, describe, level, load, refresh_claude, refresh_due, save, usage
 
 HERE = Path(__file__).resolve().parent
@@ -184,8 +184,8 @@ def busy_here(cwd, me):
 
 
 def agents_with_room(limit_name, me):
-    """The other agents, in the order you chose, whose every window is below that threshold."""
-    others = [a for a in CONFIG.get("order", []) if a != me["agent"]]
+    """The other agents, in the order you chose, whose every window is below that threshold. Codex only while it has a paid plan."""
+    others = [a for a in CONFIG.get("order", []) if a != me["agent"] and not (a == "codex" and plan_ended())]
     if "claude" in others and refresh_due():
         refresh_claude()
     return [a for a in others if all(w["used"] < CONFIG[limit_name][n] for n, w in usage(a)[1].items())]

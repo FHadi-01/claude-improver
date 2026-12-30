@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 TAIL = 1_000_000
+UNPAID = ("free", "go")  # With these plans of ChatGPT, Codex only works in its own app, and not in Orca
 TURN = (b'"task_started"', b'"task_complete"', b'"turn_aborted"')
 
 
@@ -26,6 +27,7 @@ class Log:
         self.path, self.offset, self.last_at = Path(path), 0, 0.0
         self.working, self.started_at, self.ended_at, self.end = False, None, None, None  # end: ok, limit, failed, aborted
         self.rates = []  # (time, windows), oldest first
+        self.plan = (0.0, False)  # (time, whether there was no paid plan then)
         with self.path.open("rb") as f:
             try:
                 meta = json.loads(f.readline())["payload"]
@@ -64,6 +66,8 @@ class Log:
     def _event(self, p):
         if p["type"] == "token_count":
             r = p.get("rate_limits") or {}
+            if r.get("plan_type"):
+                self.plan = (self.last_at, r["plan_type"] in UNPAID)
             windows = {name: {"used": r[k]["used_percent"], "resets_at": r[k].get("resets_at")}
                        for name, k in (("session", "primary"), ("weekly", "secondary")) if r.get(k)}
             if windows and r.get("limit_id", "codex") == "codex":  # at the limit an empty entry for another plan follows
@@ -73,6 +77,8 @@ class Log:
         else:
             error = p.get("error") or {}
             self.working, self.ended_at = False, self.last_at
+            if "upgrade to plus" in str(error.get("message")).lower():  # what it says without a plan
+                self.plan = (self.last_at, True)
             self.end = ("aborted" if p["type"] == "turn_aborted" else "ok" if not error else
                         "limit" if error.get("codex_error_info") == "usage_limit_exceeded" else "failed")
             if self.end == "limit" and self.rates:  # the last number before the stop is often 99
@@ -88,12 +94,21 @@ def last_entry(path):
     return seconds(stamps[-1].decode()) if stamps else time.time()  # one huge last line: may well be the newest
 
 
-def newest_usage():
-    """(time, windows, [(time, 5-hour percentage), ...]) for the account, from the three chats that were active last."""
-    rates = []
-    for path in sorted(log_files(), key=last_entry, reverse=True)[:3]:
-        log = Log(path)
+def newest_logs():
+    """The three chats that were active last."""
+    logs = [Log(path) for path in sorted(log_files(), key=last_entry, reverse=True)[:3]]
+    for log in logs:
         log.update()
-        rates += log.rates
+    return logs
+
+
+def plan_ended():
+    """Whether Codex last said that there is no paid plan. Its limits then look unused, but it cannot take over."""
+    return max((log.plan for log in newest_logs()), default=(0.0, False))[1]
+
+
+def newest_usage():
+    """(time, windows, [(time, 5-hour percentage), ...]) for the account"""
+    rates = [rate for log in newest_logs() for rate in log.rates]
     rates.sort(key=lambda r: r[0])
     return (*rates[-1], [(at, w["session"]["used"]) for at, w in rates if "session" in w]) if rates else (0, {}, [])

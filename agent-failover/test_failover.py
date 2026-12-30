@@ -134,6 +134,7 @@ class Case:
 START, OK = ("event_msg", {"type": "task_started"}), ("event_msg", {"type": "task_complete", "last_agent_message": "bye"})
 STOPPED = ("event_msg", {"type": "turn_aborted", "reason": "interrupted"})
 CUT = ("event_msg", {"type": "task_complete", "last_agent_message": None, "error": {"message": "You’ve hit your usage limit. Try again at 6:42 PM.", "codex_error_info": "usage_limit_exceeded"}})
+UPGRADE = ("event_msg", {"type": "task_complete", "last_agent_message": None, "error": {"message": "To use Codex with your ChatGPT plan, upgrade to Plus: https://chatgpt.com/explore/plus.", "codex_error_info": "usage_limit_exceeded"}})
 EMPTY = ("event_msg", {"type": "token_count", "rate_limits": {"limit_id": "premium", "primary": None, "secondary": None}})
 
 
@@ -188,6 +189,12 @@ def claude():
     ok("95% but it resets in a minute: no switch", "moves to Codex" not in c.run("check"))
     c = Case("codex-low", claude=95, codex=90)
     ok("Codex is low too: only prepare", "be ready to hand over" in c.run("check"))
+    c = Case("no-plan", claude=95)
+    c.codex(START, ("event_msg", {"type": "token_count", "rate_limits": {"limit_id": "codex", "plan_type": "plus", "primary": {"used_percent": 1, "resets_at": LATER}}}), OK, ago=60, originator="Codex Desktop")
+    ok("Codex has a paid plan: it takes over", "moves to Codex" in c.run("check", sid="s8"))
+    c.codex(START, UPGRADE, chat="t2", originator="Codex Desktop")
+    said = c.run("check"); c.limit()
+    ok("Codex has no plan any more: nothing moves to it", "moves to Codex" not in said and "launch" not in calls() and "every agent" in c.last()["why"], (said, c.last()))
     c = Case("weekly", claude=20, weekly=98)
     ok("the weekly limit counts as well", "weekly limit" in c.run("check"))
     c = Case("helper", claude=95)
